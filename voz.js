@@ -6,9 +6,52 @@ const VoiceManager = {
   vozes() {
     return speechSynthesis.getVoices().filter(v => v.lang.toLowerCase().startsWith('pt'));
   },
-  falar(texto) {
-    if (!('speechSynthesis' in window) || !$('falar').checked) return;
-    speechSynthesis.cancel();
+  contexto: null,
+  fonte: null,
+  pedido: 0,
+
+  async falar(texto) {
+    if (!$('falar').checked) return;
+    this.calar();
+    const escolha = $('voz').value;
+    if (!escolha.startsWith('ia:')) return this.falarAparelho(texto);
+    const atual = this.pedido;
+    $('estado').textContent = 'Preparando a voz';
+    try {
+      const res = await fetch(URL_CEREBRO, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Senha': $('senha').value },
+        body: JSON.stringify({ falar: texto.replace(/[*#_`]/g, ''), voz: escolha.slice(3) })
+      });
+      const d = await res.json();
+      if (!d.audio) throw new Error(d.erro || 'Sem áudio.');
+      const bytes = Uint8Array.from(atob(d.audio), c => c.charCodeAt(0));
+      let som;
+      if (String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF') {
+        som = await this.contexto.decodeAudioData(bytes.buffer);
+      } else { // áudio cru: 16 bits, mono
+        const taxa = Number(/rate=(\d+)/.exec(d.tipo)?.[1]) || 24000;
+        const dados = new DataView(bytes.buffer);
+        som = this.contexto.createBuffer(1, bytes.length >> 1, taxa);
+        const canal = som.getChannelData(0);
+        for (let i = 0; i < canal.length; i++) canal[i] = dados.getInt16(i * 2, true) / 32768;
+      }
+      if (atual !== this.pedido) return; // o senhor mandou parar
+      this.fonte = this.contexto.createBufferSource();
+      this.fonte.buffer = som;
+      this.fonte.playbackRate.value = Number($('velocidade').value);
+      this.fonte.connect(this.contexto.destination);
+      this.fonte.start();
+    } catch (erro) {
+      if (atual !== this.pedido) return;
+      MessageManager.mostrar(erro.message + ' Usando a voz do aparelho, senhor.', 'model');
+      this.falarAparelho(texto);
+    } finally {
+      if (!ocupado && !this.ouvindo) $('estado').textContent = 'Sistemas em espera';
+    }
+  },
+  falarAparelho(texto) {
+    if (!('speechSynthesis' in window)) return;
     const limpo = texto.replace(/[*#_`]/g, '');
     // Frases separadas evitam que o Chrome corte respostas longas.
     for (const frase of limpo.match(/[^.!?\n]+[.!?]*/g) || [limpo]) {
@@ -22,7 +65,11 @@ const VoiceManager = {
       speechSynthesis.speak(fala);
     }
   },
-  calar() { if ('speechSynthesis' in window) speechSynthesis.cancel(); },
+  calar() {
+    this.pedido++;
+    try { this.fonte?.stop(); } catch {}
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+  },
 
   ouvir() {
     if (this.ouvindo) { this.ouvindo.stop(); return; }
@@ -75,10 +122,10 @@ $('ajustes').insertAdjacentHTML('beforeend', `
   <p><button type="button" id="testar">Testar voz</button> <button type="button" id="calar">Parar fala</button></p>`);
 
 function listarVozes() {
-  if (!('speechSynthesis' in window)) return;
   $('voz').textContent = '';
   $('voz').add(new Option('Padrão do aparelho', ''));
-  VoiceManager.vozes().forEach((v, i) => $('voz').add(new Option((i + 1) + '. ' + v.name + ' (' + v.lang + ')', v.voiceURI)));
+  for (const nome of ['Charon', 'Orus', 'Iapetus', 'Algieba', 'Fenrir', 'Puck']) $('voz').add(new Option('IA: ' + nome, 'ia:' + nome));
+  if ('speechSynthesis' in window) VoiceManager.vozes().forEach((v, i) => $('voz').add(new Option((i + 1) + '. ' + v.name + ' (' + v.lang + ')', v.voiceURI)));
   $('voz').value = MemoryManager.ler('voz') || '';
 }
 listarVozes();
@@ -101,3 +148,9 @@ ConversationManager.adicionar = (role, text) => {
   adicionarOriginal(role, text);
   if (role === 'model') VoiceManager.falar(text);
 };
+
+// O Chrome só libera áudio depois de um toque na tela.
+document.addEventListener('click', () => {
+  VoiceManager.contexto ||= new AudioContext();
+  VoiceManager.contexto.resume();
+}, true);

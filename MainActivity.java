@@ -3,6 +3,13 @@ package br.jarvis.app;
 import android.app.Activity;
 import android.content.*;
 import android.content.pm.*;
+import android.database.Cursor;
+import android.app.Notification;
+import android.provider.AlarmClock;
+import android.provider.CalendarContract;
+import android.service.notification.NotificationListenerService;
+import android.service.notification.StatusBarNotification;
+import org.json.JSONArray;
 import android.hardware.camera2.CameraManager;
 import android.media.AudioManager;
 import android.net.Uri;
@@ -58,7 +65,63 @@ public class MainActivity extends Activity {
         return getPackageManager().queryIntentActivities(i, 0);
     }
 
+    // Só lê as notificações que estão na barra; nada é apagado nem enviado.
+    public static class Avisos extends NotificationListenerService {
+        static Avisos atual;
+        @Override public void onListenerConnected() { atual = this; }
+        @Override public void onListenerDisconnected() { atual = null; }
+    }
+
+    void abrirTela(Intent i) {
+        try { startActivity(i); } catch (Exception ignored) { }
+    }
+
     class Ponte {
+        @JavascriptInterface public String agenda(long inicio, long fim) {
+            if (checkSelfPermission(android.Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
+                runOnUiThread(() -> requestPermissions(new String[]{android.Manifest.permission.READ_CALENDAR}, 2));
+                return "null";
+            }
+            Uri.Builder u = CalendarContract.Instances.CONTENT_URI.buildUpon();
+            ContentUris.appendId(u, inicio);
+            ContentUris.appendId(u, fim);
+            JSONArray lista = new JSONArray();
+            try (Cursor c = getContentResolver().query(u.build(), new String[]{"title", "begin", "end", "allDay"}, "visible=1", null, "begin ASC")) {
+                while (c != null && c.moveToNext() && lista.length() < 30) {
+                    lista.put(new JSONObject().put("t", c.getString(0)).put("i", c.getLong(1)).put("f", c.getLong(2)).put("d", c.getInt(3) == 1));
+                }
+            } catch (Exception e) { return "null"; }
+            return lista.toString();
+        }
+        @JavascriptInterface public void evento(String titulo, long inicio) {
+            Intent i = new Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI).putExtra("title", titulo);
+            if (inicio > 0) i.putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, inicio).putExtra(CalendarContract.EXTRA_EVENT_END_TIME, inicio + 3600000L);
+            abrirTela(i);
+        }
+        @JavascriptInterface public void alarme(int hora, int minuto) {
+            abrirTela(new Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, hora)
+                .putExtra(AlarmClock.EXTRA_MINUTES, minuto).putExtra(AlarmClock.EXTRA_MESSAGE, "JARVIS"));
+        }
+        @JavascriptInterface public void timer(int segundos) {
+            abrirTela(new Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, segundos));
+        }
+        @JavascriptInterface public String notificacoes() {
+            if (Avisos.atual == null) {
+                abrirTela(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+                return "SEM_PERMISSAO";
+            }
+            StringBuilder s = new StringBuilder();
+            int n = 0;
+            for (StatusBarNotification a : Avisos.atual.getActiveNotifications()) {
+                CharSequence t = a.getNotification().extras.getCharSequence(Notification.EXTRA_TITLE);
+                CharSequence x = a.getNotification().extras.getCharSequence(Notification.EXTRA_TEXT);
+                if (a.isOngoing() || t == null || n++ >= 8) continue;
+                String app = a.getPackageName();
+                try { app = getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(app, 0)).toString(); } catch (Exception ignored) { }
+                s.append("\n• ").append(app).append(": ").append(t).append(x == null ? "" : ". " + x);
+            }
+            return s.toString();
+        }
         @JavascriptInterface public String abrir(String nome) {
             String alvo = simples(nome);
             ResolveInfo achado = null;

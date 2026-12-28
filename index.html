@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>J.A.R.V.I.S.</title>
+<link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@300;500&family=Michroma&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#000;--c:#35e0ff;--dim:#12505e;--txt:#d8f6fc;--mute:#6f9aa5;color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--txt);font:300 16px/1.5 'Exo 2',system-ui,sans-serif;padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 90px);max-width:520px;margin:auto}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:8px}
+h1,h2,#hora{font-family:Michroma,sans-serif;font-weight:400}
+h1{font-size:15px;color:var(--c);letter-spacing:.15em}
+h2{font-size:12px;color:var(--c);margin-bottom:8px}
+#hora{font-size:22px;text-align:right}
+small{color:var(--mute)}
+.core{position:relative;width:220px;height:220px;margin:24px auto 8px}
+.core i{position:absolute;border-radius:50%;animation:spin 18s linear infinite}
+.core i:nth-child(1){inset:0;background:repeating-conic-gradient(var(--c) 0 2deg,transparent 2deg 9deg);-webkit-mask:radial-gradient(closest-side,transparent 90%,#000 91%);mask:radial-gradient(closest-side,transparent 90%,#000 91%)}
+.core i:nth-child(2){inset:22px;border:6px solid transparent;border-top-color:var(--c);border-bottom-color:var(--dim);animation-duration:6s;animation-direction:reverse}
+.core i:nth-child(3){inset:48px;background:repeating-conic-gradient(var(--dim) 0 24deg,transparent 24deg 36deg)}
+.core i:nth-child(4){inset:74px;background:radial-gradient(#fff,var(--c) 35%,#003743 72%);box-shadow:0 0 40px var(--c);animation:pulse 3s ease-in-out infinite}
+.busy i{animation-duration:1.2s!important}
+#ondas{display:flex;justify-content:center;align-items:center;gap:4px;height:32px}
+#ondas b{width:3px;height:4px;background:var(--c);border-radius:2px}
+.busy+#ondas b{animation:wave .6s ease-in-out infinite alternate}
+#estado{text-align:center;color:var(--mute);margin-bottom:16px}
+section{border-top:1px solid var(--dim);padding:14px 0}
+dl{display:grid;grid-template-columns:repeat(3,1fr);text-align:center}
+dt{color:var(--mute);font-size:13px}
+dd{font-size:18px}
+#chat p{margin:8px 0;padding:6px 12px;border-left:2px solid var(--c);white-space:pre-wrap;overflow-wrap:anywhere}
+#chat p.eu{border:0;border-right:2px solid var(--dim);text-align:right}
+.barra{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;padding:12px 16px calc(env(safe-area-inset-bottom) + 12px);background:#000;border-top:1px solid var(--dim)}
+input,button{font:inherit;border:1px solid var(--dim);background:#000;color:var(--txt);border-radius:24px;padding:10px 16px}
+input{flex:1;min-width:0}
+button{background:var(--c);color:#00191f;font-weight:500}
+:focus-visible{outline:2px solid #fff}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pulse{50%{transform:scale(.9)}}
+@keyframes wave{to{height:28px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>J.A.R.V.I.S.</h1><small id="data"></small></div>
+  <div id="hora"></div>
+</header>
+<div class="core" id="core" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<div id="ondas" aria-hidden="true"></div>
+<div id="estado" role="status">Sistemas em espera</div>
+
+<section>
+  <h2>Aparelho</h2>
+  <dl>
+    <div><dt>Bateria</dt><dd id="bat">--</dd></div>
+    <div><dt>Energia</dt><dd id="carga">--</dd></div>
+    <div><dt>Rede</dt><dd id="rede">--</dd></div>
+  </dl>
+</section>
+<section>
+  <h2>Compromissos</h2>
+  <small>Agenda ainda não conectada. Isso será feito na Fase 5.</small>
+</section>
+<section>
+  <h2>Histórico</h2>
+  <div id="chat" aria-live="polite"></div>
+</section>
+
+<form class="barra" id="form">
+  <input id="msg" placeholder="Digite um comando" autocomplete="off" aria-label="Comando">
+  <button>Enviar</button>
+</form>
+
+<script>
+const $ = id => document.getElementById(id);
+for (let i = 0; i < 21; i++) {
+  const b = document.createElement('b');
+  b.style.animationDelay = (i % 7) * 0.09 + 's';
+  $('ondas').appendChild(b);
+}
+const hora = () => new Date().toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'});
+const data = () => new Date().toLocaleDateString('pt-BR', {weekday:'long', day:'numeric', month:'long'});
+function relogio(){ $('hora').textContent = hora(); $('data').textContent = data(); }
+relogio(); setInterval(relogio, 1000);
+
+let bateria = null;
+if (navigator.getBattery) navigator.getBattery().then(b => {
+  const atualizar = () => {
+    bateria = Math.round(b.level * 100);
+    $('bat').textContent = bateria + '%';
+    $('carga').textContent = b.charging ? 'Carregando' : 'Em uso';
+  };
+  atualizar();
+  b.onlevelchange = b.onchargingchange = atualizar;
+}).catch(() => {});
+
+const rede = () => $('rede').textContent = navigator.onLine ? 'Online' : 'Offline';
+rede(); addEventListener('online', rede); addEventListener('offline', rede);
+
+function dizer(texto, quem){
+  const p = document.createElement('p');
+  p.textContent = texto;
+  if (quem) p.className = quem;
+  $('chat').appendChild(p);
+  p.scrollIntoView({block:'nearest'});
+}
+// Respostas locais. Na Fase 2 esta função passa a consultar a IA.
+function responder(t){
+  t = t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (/\bhoras?\b/.test(t)) return 'São ' + hora() + ', senhor.';
+  if (/\b(data|dia)\b/.test(t)) return 'Hoje é ' + data() + ', senhor.';
+  if (/bateria/.test(t)) return bateria === null ? 'Este navegador não me informa a bateria, senhor.' : 'A bateria está em ' + bateria + '%, senhor.';
+  if (/\b(ola|oi|bom dia|boa tarde|boa noite)\b/.test(t)) return 'Às suas ordens, senhor.';
+  return 'Meu intelecto completo chega na Fase 2, senhor. Por ora, pergunte as horas, a data ou a bateria.';
+}
+$('form').onsubmit = e => {
+  e.preventDefault();
+  const t = $('msg').value.trim();
+  if (!t) return;
+  $('msg').value = '';
+  dizer(t, 'eu');
+  $('core').classList.add('busy');
+  $('estado').textContent = 'Processando';
+  setTimeout(() => {
+    dizer(responder(t));
+    $('core').classList.remove('busy');
+    $('estado').textContent = 'Sistemas em espera';
+  }, 700);
+};
+const h = new Date().getHours();
+dizer((h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite') + ', senhor. Interface ativada.');
+</script>
+</body>
+</html>

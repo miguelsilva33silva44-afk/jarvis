@@ -1,0 +1,35 @@
+name: Criar APK
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/apk.yml', 'MainActivity.java', 'AndroidManifest.xml']
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Montar o projeto
+        run: |
+          mkdir -p app/src/main/java/br/jarvis/app
+          cp MainActivity.java app/src/main/java/br/jarvis/app/
+          cp AndroidManifest.xml app/src/main/
+          cat > settings.gradle <<'FIM'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          FIM
+          cat > app/build.gradle <<'FIM'
+          plugins { id 'com.android.application' version '8.7.3' }
+          android {
+            namespace 'br.jarvis.app'
+            compileSdk 35
+            defaultConfig { applicationId 'br.jarvis.app'; minSdk 26; targetSdk 34; versionCode 1; versionName '1.0' }
+          }
+          FIM
+      - run: gradle assembleDebug
+      - uses: actions/upload-artifact@v4
+        with: { name: jarvis-apk, path: app/build/outputs/apk/debug/app-debug.apk }

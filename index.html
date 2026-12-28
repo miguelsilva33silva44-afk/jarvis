@@ -42,6 +42,11 @@ button{background:var(--c);color:#00191f;font-weight:500}
 @keyframes pulse{50%{transform:scale(.9)}}
 @keyframes wave{to{height:28px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
+summary{color:var(--c);cursor:pointer}
+#ajustes p{margin:10px 0}
+#ajustes input[type=password]{width:100%}
+#ajustes input[type=checkbox]{flex:none;accent-color:var(--c)}
+button:disabled{opacity:.5}
 </style>
 </head>
 <body>
@@ -66,73 +71,24 @@ button{background:var(--c);color:#00191f;font-weight:500}
   <small>Agenda ainda não conectada. Isso será feito na Fase 5.</small>
 </section>
 <section>
+  <details id="ajustes">
+    <summary>Ajustes e memória</summary>
+    <p><input id="senha" type="password" placeholder="Senha do Jarvis" aria-label="Senha do Jarvis"></p>
+    <p><label><input type="checkbox" id="lembrar"> Lembrar a senha neste aparelho</label></p>
+    <p><label><input type="checkbox" id="guardar"> Salvar a conversa neste aparelho</label></p>
+    <p><button type="button" id="nova">Nova conversa (apaga a atual)</button></p>
+  </details>
+</section>
+<section>
   <h2>Histórico</h2>
   <div id="chat" aria-live="polite"></div>
 </section>
 
 <form class="barra" id="form">
-  <input id="msg" placeholder="Digite um comando" autocomplete="off" aria-label="Comando">
-  <button>Enviar</button>
+  <input id="msg" placeholder="Fale com o Jarvis" autocomplete="off" aria-label="Comando">
+  <button id="enviar">Enviar</button>
 </form>
 
-<script>
-const $ = id => document.getElementById(id);
-for (let i = 0; i < 21; i++) {
-  const b = document.createElement('b');
-  b.style.animationDelay = (i % 7) * 0.09 + 's';
-  $('ondas').appendChild(b);
-}
-const hora = () => new Date().toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'});
-const data = () => new Date().toLocaleDateString('pt-BR', {weekday:'long', day:'numeric', month:'long'});
-function relogio(){ $('hora').textContent = hora(); $('data').textContent = data(); }
-relogio(); setInterval(relogio, 1000);
-
-let bateria = null;
-if (navigator.getBattery) navigator.getBattery().then(b => {
-  const atualizar = () => {
-    bateria = Math.round(b.level * 100);
-    $('bat').textContent = bateria + '%';
-    $('carga').textContent = b.charging ? 'Carregando' : 'Em uso';
-  };
-  atualizar();
-  b.onlevelchange = b.onchargingchange = atualizar;
-}).catch(() => {});
-
-const rede = () => $('rede').textContent = navigator.onLine ? 'Online' : 'Offline';
-rede(); addEventListener('online', rede); addEventListener('offline', rede);
-
-function dizer(texto, quem){
-  const p = document.createElement('p');
-  p.textContent = texto;
-  if (quem) p.className = quem;
-  $('chat').appendChild(p);
-  p.scrollIntoView({block:'nearest'});
-}
-// Respostas locais. Na Fase 2 esta função passa a consultar a IA.
-function responder(t){
-  t = t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  if (/\bhoras?\b/.test(t)) return 'São ' + hora() + ', senhor.';
-  if (/\b(data|dia)\b/.test(t)) return 'Hoje é ' + data() + ', senhor.';
-  if (/bateria/.test(t)) return bateria === null ? 'Este navegador não me informa a bateria, senhor.' : 'A bateria está em ' + bateria + '%, senhor.';
-  if (/\b(ola|oi|bom dia|boa tarde|boa noite)\b/.test(t)) return 'Às suas ordens, senhor.';
-  return 'Meu intelecto completo chega na Fase 2, senhor. Por ora, pergunte as horas, a data ou a bateria.';
-}
-$('form').onsubmit = e => {
-  e.preventDefault();
-  const t = $('msg').value.trim();
-  if (!t) return;
-  $('msg').value = '';
-  dizer(t, 'eu');
-  $('core').classList.add('busy');
-  $('estado').textContent = 'Processando';
-  setTimeout(() => {
-    dizer(responder(t));
-    $('core').classList.remove('busy');
-    $('estado').textContent = 'Sistemas em espera';
-  }, 700);
-};
-const h = new Date().getHours();
-dizer((h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite') + ', senhor. Interface ativada.');
-</script>
+<script src="jarvis.js?v=2"></script>
 </body>
 </html>
